@@ -35,6 +35,7 @@ from src.agents.baselines import (  # noqa: E402
     SlidingWindowAgent,
     SummaryEveryKAgent,
 )
+from src.agents.typed_memory_agent import TEWMAgent, VALID_ABLATIONS  # noqa: E402
 from src.agents.wrapper import (  # noqa: E402
     EndpointUnreachableError,
     InstrumentedToolCallingWrapper,
@@ -72,8 +73,15 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--method",
         type=str,
         default="full_history",
-        choices=["full_history", "sliding_window", "summary_every_k", "memgpt_paging"],
-        help="Agent memory baseline method.",
+        choices=["full_history", "sliding_window", "summary_every_k", "memgpt_paging", "tewm"],
+        help="Agent memory method.",
+    )
+    parser.add_argument(
+        "--ablation",
+        type=str,
+        default="none",
+        choices=sorted(VALID_ABLATIONS),
+        help="Ablation mode for TEWM (default: none).",
     )
     parser.add_argument(
         "--window-size",
@@ -200,8 +208,10 @@ def build_agent(
     completion_fn: Optional[Callable[..., Any]] = None,
     window_size: int = 8,
     summary_interval: int = 4,
+    domain: str = "retail",
+    ablation: str = "none",
 ) -> InstrumentedToolCallingWrapper:
-    """Instantiate the requested baseline wrapper from the loaded profile."""
+    """Instantiate the requested agent wrapper from the loaded profile."""
     agent_cfg = profile["agent"]
     updater_cfg = profile["updater"]
     user_cfg = profile["user_simulator"]
@@ -228,6 +238,8 @@ def build_agent(
         return SummaryEveryKAgent(**common_kwargs, summary_interval=summary_interval)
     if method == "memgpt_paging":
         return MemGPTPagingAgent(**common_kwargs)
+    if method == "tewm":
+        return TEWMAgent(**common_kwargs, domain=domain, ablation=ablation)
     raise ValueError(f"Unsupported method '{method}'.")
 
 
@@ -286,6 +298,8 @@ def run_experiment(
         completion_fn=completion_fn,
         window_size=args.window_size,
         summary_interval=args.summary_interval,
+        domain=args.domain,
+        ablation=args.ablation,
     )
 
     metadata = {
@@ -294,6 +308,7 @@ def run_experiment(
         "official_results_allowed": bool(profile.get("official_results_allowed", False)),
         "domain": args.domain,
         "method": args.method,
+        "ablation": args.ablation,
         "window_size": args.window_size,
         "summary_interval": args.summary_interval,
         "task_ids": task_ids,
