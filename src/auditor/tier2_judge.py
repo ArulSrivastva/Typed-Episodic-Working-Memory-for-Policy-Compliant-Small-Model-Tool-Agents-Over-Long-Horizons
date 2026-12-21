@@ -16,7 +16,11 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Union
 from litellm import completion as litellm_completion
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.agents.wrapper import EndpointUnreachableError, TrajectoryRecord
+from src.agents.wrapper import (
+    EndpointUnreachableError,
+    TrajectoryRecord,
+    enforce_strict_json_schema,
+)
 
 
 class Tier2RuleJudgment(BaseModel):
@@ -47,7 +51,7 @@ def build_tier2_response_format() -> Dict[str, Any]:
         "json_schema": {
             "name": "Tier2AuditOutput",
             "strict": True,
-            "schema": Tier2AuditOutput.model_json_schema(),
+            "schema": enforce_strict_json_schema(Tier2AuditOutput.model_json_schema()),
         },
     }
 

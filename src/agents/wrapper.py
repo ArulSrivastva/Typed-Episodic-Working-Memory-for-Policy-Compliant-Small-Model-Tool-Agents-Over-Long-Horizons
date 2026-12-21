@@ -182,40 +182,87 @@ def load_protocol_profile(
     return profile
 
 
+def enforce_strict_json_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """Recursively enforce OpenAI/xgrammar strict JSON schema constraints.
+
+    Sets ``additionalProperties: false`` and lists every property in
+    ``required`` on every object node, including nested ``$defs`` entries.
+    """
+    node = dict(schema)
+    if "$defs" in node and isinstance(node["$defs"], dict):
+        node["$defs"] = {
+            name: enforce_strict_json_schema(sub)
+            for name, sub in node["$defs"].items()
+        }
+    if node.get("type") == "object" or "properties" in node:
+        props = node.get("properties")
+        if isinstance(props, dict):
+            node["properties"] = {
+                k: enforce_strict_json_schema(v) if isinstance(v, dict) else v
+                for k, v in props.items()
+            }
+            node["required"] = list(props.keys())
+        node["additionalProperties"] = False
+    if "items" in node and isinstance(node["items"], dict):
+        node["items"] = enforce_strict_json_schema(node["items"])
+    for combinator in ("anyOf", "oneOf", "allOf"):
+        if combinator in node and isinstance(node[combinator], list):
+            node[combinator] = [
+                enforce_strict_json_schema(sub) if isinstance(sub, dict) else sub
+                for sub in node[combinator]
+            ]
+    return node
+
+
 def check_endpoint_health(
     base_url: str,
     api_key: str = "EMPTY",
     timeout: float = 5.0,
 ) -> Dict[str, Any]:
-    """Verify an OpenAI-compatible vLLM endpoint responds on ``/models``.
+    """Verify an OpenAI-compatible or local vLLM endpoint is reachable.
 
-    Raises ``EndpointUnreachableError`` loudly if unreachable or non-200.
+    Tries Bearer-authenticated ``{base_url}/models`` first (works for both vLLM
+    and remote serverless APIs), then falls back to local vLLM ``/health``.
+    Raises ``EndpointUnreachableError`` loudly if both fail.
     """
     if not base_url or not isinstance(base_url, str):
         raise EndpointUnreachableError(f"Invalid endpoint URL: {base_url!r}")
 
-    models_url = f"{base_url.rstrip('/')}/models"
-    request = urllib.request.Request(
-        models_url,
-        headers={"Authorization": f"Bearer {api_key}"},
-        method="GET",
-    )
+    clean_base = base_url.rstrip("/")
+    models_url = f"{clean_base}/models"
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+    errors: List[str] = []
+    # 1. Try OpenAI-compatible /models endpoint.
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        req = urllib.request.Request(models_url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             status = getattr(response, "status", 200)
             body = response.read().decode("utf-8")
-            if status != 200:
-                raise EndpointUnreachableError(
-                    f"Endpoint {models_url} returned HTTP {status}: {body[:200]}"
-                )
-            return json.loads(body)
-    except EndpointUnreachableError:
-        raise
+            if status == 200:
+                return json.loads(body)
+            errors.append(f"{models_url} returned HTTP {status}")
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise EndpointUnreachableError(
-            f"vLLM endpoint unreachable at {models_url}. "
-            f"Start the server with scripts/start_vllm.sh before running. Detail: {exc}"
-        ) from exc
+        errors.append(f"{models_url}: {exc}")
+
+    # 2. Fallback to local vLLM root /health endpoint (strip trailing /v1 if present).
+    health_root = clean_base[:-3] if clean_base.endswith("/v1") else clean_base
+    health_url = f"{health_root}/health"
+    try:
+        req = urllib.request.Request(health_url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            status = getattr(response, "status", 200)
+            if status == 200:
+                return {"status": "ok", "endpoint": health_url}
+            errors.append(f"{health_url} returned HTTP {status}")
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        errors.append(f"{health_url}: {exc}")
+
+    raise EndpointUnreachableError(
+        f"vLLM/API endpoint unreachable at {clean_base}. "
+        f"Start the server with scripts/start_vllm.sh or verify API env vars. "
+        f"Details: {' | '.join(errors)}"
+    )
 
 
 def extract_usage_tokens(response: Any) -> Tuple[int, int]:
