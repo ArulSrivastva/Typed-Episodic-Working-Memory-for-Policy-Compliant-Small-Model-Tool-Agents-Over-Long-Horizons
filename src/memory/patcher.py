@@ -14,7 +14,11 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from litellm import completion as litellm_completion
 from pydantic import ValidationError
 
-from src.agents.wrapper import EndpointUnreachableError, extract_usage_tokens
+from src.agents.wrapper import (
+    EndpointUnreachableError,
+    enforce_strict_json_schema,
+    extract_usage_tokens,
+)
 from src.memory.schema import Commitment, MemoryPatch, TypedMemoryState
 
 
@@ -29,7 +33,7 @@ def build_patch_response_format() -> Dict[str, Any]:
         "type": "json_schema",
         "json_schema": {
             "name": "memory_patch",
-            "schema": MemoryPatch.model_json_schema(),
+            "schema": enforce_strict_json_schema(MemoryPatch.model_json_schema()),
             "strict": True,
         },
     }
