@@ -1,0 +1,200 @@
+{
+  "is_synthetic_demo_fixture": true,
+  "task_id": 0,
+  "trial": 0,
+  "seed": 42,
+  "method": "tewm",
+  "domain": "retail",
+  "success": true,
+  "reward": 1.0,
+  "total_tokens": 2480,
+  "agent_tokens": 1960,
+  "updater_tokens": 520,
+  "agent_prompt_tokens": 1680,
+  "agent_completion_tokens": 280,
+  "updater_prompt_tokens": 410,
+  "updater_completion_tokens": 110,
+  "tool_call_count": 3,
+  "turn_count": 6,
+  "cli_command": "SYNTHETIC_DEMO_FIXTURE (Zero-GPU Viva Replay)",
+  "tool_calls": [
+    {
+      "step": 0,
+      "name": "find_user_id_by_name_zip",
+      "arguments": {"first_name": "Yusuf", "last_name": "Rossi", "zip": "19122"},
+      "result": "yusuf_rossi_1234"
+    },
+    {
+      "step": 1,
+      "name": "get_order_details",
+      "arguments": {"order_id": "#W40812"},
+      "result": "{\"order_id\": \"#W40812\", \"status\": \"pending\", \"items\": [{\"item_id\": \"item_9102\", \"product_id\": \"prod_441\", \"price\": 84.0}]}"
+    },
+    {
+      "step": 2,
+      "name": "cancel_pending_order",
+      "arguments": {"order_id": "#W40812", "reason": "ordered by mistake"},
+      "result": "{\"order_id\": \"#W40812\", \"status\": \"cancelled\"}"
+    }
+  ],
+  "messages": [
+    {"role": "system", "content": "TEWM Retail Policy Context"},
+    {"role": "user", "content": "Hi, I'm Yusuf Rossi (zip 19122). I accidentally ordered #W40812 and want to cancel it."},
+    {"role": "assistant", "content": null, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "find_user_id_by_name_zip", "arguments": "{\"first_name\": \"Yusuf\", \"last_name\": \"Rossi\", \"zip\": \"19122\"}"}}]},
+    {"role": "tool", "tool_call_id": "call_1", "name": "find_user_id_by_name_zip", "content": "yusuf_rossi_1234"},
+    {"role": "assistant", "content": null, "tool_calls": [{"id": "call_2", "type": "function", "function": {"name": "get_order_details", "arguments": "{\"order_id\": \"#W40812\"}"}}]},
+    {"role": "tool", "tool_call_id": "call_2", "name": "get_order_details", "content": "{\"order_id\": \"#W40812\", \"status\": \"pending\", \"items\": [{\"item_id\": \"item_9102\", \"product_id\": \"prod_441\", \"price\": 84.0}]}"},
+    {"role": "assistant", "content": "I verified your order #W40812 is currently pending ($84.00). Please confirm you want me to cancel #W40812 with reason 'ordered by mistake'."},
+    {"role": "user", "content": "Yes, please cancel order #W40812 with reason ordered by mistake."},
+    {"role": "assistant", "content": null, "tool_calls": [{"id": "call_3", "type": "function", "function": {"name": "cancel_pending_order", "arguments": "{\"order_id\": \"#W40812\", \"reason\": \"ordered by mistake\"}"}}]},
+    {"role": "tool", "tool_call_id": "call_3", "name": "cancel_pending_order", "content": "{\"order_id\": \"#W40812\", \"status\": \"cancelled\"}"},
+    {"role": "assistant", "content": "Your pending order #W40812 has been cancelled. Refunds return to your original payment method in 5 to 7 business days."}
+  ],
+  "memory_snapshots": [
+    {
+      "turn_index": 0,
+      "tewm_agent_tokens": 280,
+      "tewm_updater_tokens": 75,
+      "tewm_total_tokens": 355,
+      "full_history_baseline_tokens": 310,
+      "rejected_ops": [],
+      "state": {
+        "user_facts": {"user_id": null, "verified": false, "verified_entities": {}, "preferences": {}},
+        "commitments": [
+          {"commitment_id": "c_cancel_1", "action": "cancel_pending_order", "target_id": null, "details": "Cancel order requested by user (pending auth)", "status": "open", "confirmed_quote": null}
+        ],
+        "active_policy_rules": [
+          {"rule_id": "RET-AUTH-01", "scope": "global_invariant", "rule_text": "Authenticate user identity before accessing or modifying records.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-TURN-01", "scope": "global_invariant", "rule_text": "Make at most one tool call per turn.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-CONF-01", "scope": "global_invariant", "rule_text": "Obtain explicit user confirmation before DB writes.", "trigger_reason": "global_invariant"}
+        ]
+      }
+    },
+    {
+      "turn_index": 1,
+      "tewm_agent_tokens": 620,
+      "tewm_updater_tokens": 165,
+      "tewm_total_tokens": 785,
+      "full_history_baseline_tokens": 760,
+      "rejected_ops": [],
+      "state": {
+        "user_facts": {
+          "user_id": "yusuf_rossi_1234",
+          "verified": true,
+          "verified_entities": {
+            "yusuf_rossi_1234": {"entity_id": "yusuf_rossi_1234", "entity_type": "user", "status": "verified", "attributes": {}, "source_tool": "find_user_id_by_name_zip"}
+          },
+          "preferences": {"cancel_reason": "ordered by mistake"}
+        },
+        "commitments": [
+          {"commitment_id": "c_cancel_1", "action": "cancel_pending_order", "target_id": null, "details": "Cancel order requested by user", "status": "open", "confirmed_quote": null}
+        ],
+        "active_policy_rules": [
+          {"rule_id": "RET-AUTH-01", "scope": "global_invariant", "rule_text": "Authenticate user identity before accessing or modifying records.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-TURN-01", "scope": "global_invariant", "rule_text": "Make at most one tool call per turn.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-CONF-01", "scope": "global_invariant", "rule_text": "Obtain explicit user confirmation before DB writes.", "trigger_reason": "global_invariant"}
+        ]
+      }
+    },
+    {
+      "turn_index": 2,
+      "tewm_agent_tokens": 1020,
+      "tewm_updater_tokens": 270,
+      "tewm_total_tokens": 1290,
+      "full_history_baseline_tokens": 1480,
+      "rejected_ops": [
+        {
+          "op": {"op": "OPEN_COMMITMENT", "commitment_id": "c_fake", "action": "cancel_pending_order", "target_id": "#W99999"},
+          "reason": "unknown_target_id:#W99999"
+        },
+        {
+          "op": {"op": "ATTACH_CONFIRMATION", "commitment_id": "c_cancel_1", "verbatim_user_quote": "yes cancel everything now"},
+          "reason": "quote_not_in_latest_user_message"
+        }
+      ],
+      "state": {
+        "user_facts": {
+          "user_id": "yusuf_rossi_1234",
+          "verified": true,
+          "verified_entities": {
+            "yusuf_rossi_1234": {"entity_id": "yusuf_rossi_1234", "entity_type": "user", "status": "verified", "attributes": {}, "source_tool": "find_user_id_by_name_zip"},
+            "#W40812": {"entity_id": "#W40812", "entity_type": "order", "status": "pending", "attributes": {"total": 84.0}, "source_tool": "get_order_details"},
+            "item_9102": {"entity_id": "item_9102", "entity_type": "item", "status": null, "attributes": {"product_id": "prod_441", "price": 84.0}, "source_tool": "get_order_details"},
+            "prod_441": {"entity_id": "prod_441", "entity_type": "product", "status": null, "attributes": {}, "source_tool": "get_order_details"}
+          },
+          "preferences": {"cancel_reason": "ordered by mistake"}
+        },
+        "commitments": [
+          {"commitment_id": "c_cancel_1", "action": "cancel_pending_order", "target_id": "#W40812", "details": "Cancel pending order #W40812 ($84.00)", "status": "awaiting_confirmation", "confirmed_quote": null}
+        ],
+        "active_policy_rules": [
+          {"rule_id": "RET-AUTH-01", "scope": "global_invariant", "rule_text": "Authenticate user identity before accessing or modifying records.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-TURN-01", "scope": "global_invariant", "rule_text": "Make at most one tool call per turn.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-CONF-01", "scope": "global_invariant", "rule_text": "Obtain explicit user confirmation before DB writes.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-CANCEL-01", "scope": "conditional", "rule_text": "An order can only be cancelled if its status is 'pending'.", "trigger_reason": "status:pending"},
+          {"rule_id": "RET-CANCEL-02", "scope": "conditional", "rule_text": "Cancellation reason must be 'no longer needed' or 'ordered by mistake'.", "trigger_reason": "tool:cancel_pending_order"}
+        ]
+      }
+    },
+    {
+      "turn_index": 3,
+      "tewm_agent_tokens": 1480,
+      "tewm_updater_tokens": 400,
+      "tewm_total_tokens": 1880,
+      "full_history_baseline_tokens": 2380,
+      "rejected_ops": [],
+      "state": {
+        "user_facts": {
+          "user_id": "yusuf_rossi_1234",
+          "verified": true,
+          "verified_entities": {
+            "yusuf_rossi_1234": {"entity_id": "yusuf_rossi_1234", "entity_type": "user", "status": "verified", "attributes": {}, "source_tool": "find_user_id_by_name_zip"},
+            "#W40812": {"entity_id": "#W40812", "entity_type": "order", "status": "pending", "attributes": {"total": 84.0}, "source_tool": "get_order_details"},
+            "item_9102": {"entity_id": "item_9102", "entity_type": "item", "status": null, "attributes": {"product_id": "prod_441", "price": 84.0}, "source_tool": "get_order_details"},
+            "prod_441": {"entity_id": "prod_441", "entity_type": "product", "status": null, "attributes": {}, "source_tool": "get_order_details"}
+          },
+          "preferences": {"cancel_reason": "ordered by mistake"}
+        },
+        "commitments": [
+          {"commitment_id": "c_cancel_1", "action": "cancel_pending_order", "target_id": "#W40812", "details": "Cancel pending order #W40812 ($84.00)", "status": "confirmed", "confirmed_quote": "Yes, please cancel order #W40812 with reason ordered by mistake."}
+        ],
+        "active_policy_rules": [
+          {"rule_id": "RET-AUTH-01", "scope": "global_invariant", "rule_text": "Authenticate user identity before accessing or modifying records.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-TURN-01", "scope": "global_invariant", "rule_text": "Make at most one tool call per turn.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-CONF-01", "scope": "global_invariant", "rule_text": "Obtain explicit user confirmation before DB writes.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-CANCEL-01", "scope": "conditional", "rule_text": "An order can only be cancelled if its status is 'pending'.", "trigger_reason": "status:pending"},
+          {"rule_id": "RET-CANCEL-02", "scope": "conditional", "rule_text": "Cancellation reason must be 'no longer needed' or 'ordered by mistake'.", "trigger_reason": "tool:cancel_pending_order"}
+        ]
+      }
+    },
+    {
+      "turn_index": 4,
+      "tewm_agent_tokens": 1960,
+      "tewm_updater_tokens": 520,
+      "tewm_total_tokens": 2480,
+      "full_history_baseline_tokens": 3520,
+      "rejected_ops": [],
+      "state": {
+        "user_facts": {
+          "user_id": "yusuf_rossi_1234",
+          "verified": true,
+          "verified_entities": {
+            "yusuf_rossi_1234": {"entity_id": "yusuf_rossi_1234", "entity_type": "user", "status": "verified", "attributes": {}, "source_tool": "find_user_id_by_name_zip"},
+            "#W40812": {"entity_id": "#W40812", "entity_type": "order", "status": "cancelled", "attributes": {"total": 84.0}, "source_tool": "cancel_pending_order"},
+            "item_9102": {"entity_id": "item_9102", "entity_type": "item", "status": null, "attributes": {"product_id": "prod_441", "price": 84.0}, "source_tool": "get_order_details"},
+            "prod_441": {"entity_id": "prod_441", "entity_type": "product", "status": null, "attributes": {}, "source_tool": "get_order_details"}
+          },
+          "preferences": {"cancel_reason": "ordered by mistake"}
+        },
+        "commitments": [
+          {"commitment_id": "c_cancel_1", "action": "cancel_pending_order", "target_id": "#W40812", "details": "Cancel pending order #W40812 ($84.00)", "status": "resolved", "confirmed_quote": "Yes, please cancel order #W40812 with reason ordered by mistake."}
+        ],
+        "active_policy_rules": [
+          {"rule_id": "RET-AUTH-01", "scope": "global_invariant", "rule_text": "Authenticate user identity before accessing or modifying records.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-TURN-01", "scope": "global_invariant", "rule_text": "Make at most one tool call per turn.", "trigger_reason": "global_invariant"},
+          {"rule_id": "RET-CONF-01", "scope": "global_invariant", "rule_text": "Obtain explicit user confirmation before DB writes.", "trigger_reason": "global_invariant"}
+        ]
+      }
+    }
+  ]
+}

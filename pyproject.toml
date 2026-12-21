@@ -17,6 +17,7 @@ dependencies = [
     "scipy",
     "sentence-transformers",
     "matplotlib>=3.8",
+    "streamlit>=1.38",
     "pytest",
 ]
 
