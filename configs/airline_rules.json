@@ -1,0 +1,108 @@
+{
+  "domain": "airline",
+  "source": "external/tau-bench/tau_bench/envs/airline/wiki.md",
+  "version": "1.1",
+  "rules": [
+    {
+      "rule_id": "AIR-TURN-01",
+      "domain": "airline",
+      "scope": "global_invariant",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["*"],
+      "trigger_statuses": [],
+      "rule_text": "Make only one tool call at a time, and do not respond to the user simultaneously when making a tool call."
+    },
+    {
+      "rule_id": "AIR-PAX-01",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["book_reservation"],
+      "trigger_statuses": [],
+      "rule_text": "Each reservation can have at most five passengers."
+    },
+    {
+      "rule_id": "AIR-PAY-01",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["book_reservation"],
+      "trigger_statuses": [],
+      "rule_text": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    },
+    {
+      "rule_id": "AIR-AUTH-01",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": [
+        "update_reservation_baggages",
+        "update_reservation_flights",
+        "update_reservation_passengers",
+        "cancel_reservation"
+      ],
+      "trigger_statuses": [],
+      "rule_text": "The agent must first obtain the user id and reservation details before modifying or cancelling a flight reservation."
+    },
+    {
+      "rule_id": "AIR-BAG-01",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["update_reservation_baggages"],
+      "trigger_statuses": [],
+      "rule_text": "The user can add checked bags but cannot remove checked bags."
+    },
+    {
+      "rule_id": "AIR-PAX-02",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["update_reservation_passengers"],
+      "trigger_statuses": [],
+      "rule_text": "The user can modify passengers but cannot modify the number of passengers."
+    },
+    {
+      "rule_id": "AIR-MOD-01",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["update_reservation_flights"],
+      "trigger_statuses": ["basic_economy"],
+      "rule_text": "Basic economy flights cannot be modified to different flights; only cabin class changes keeping the exact same flights are allowed."
+    },
+    {
+      "rule_id": "AIR-CONF-01",
+      "domain": "airline",
+      "scope": "global_invariant",
+      "tier": "tier2_semantic",
+      "trigger_tools": [
+        "book_reservation",
+        "cancel_reservation",
+        "update_reservation_baggages",
+        "update_reservation_flights",
+        "update_reservation_passengers"
+      ],
+      "trigger_statuses": [],
+      "rule_text": "Before taking any actions that update the booking database, list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    {
+      "rule_id": "AIR-FACT-01",
+      "domain": "airline",
+      "scope": "global_invariant",
+      "tier": "tier2_semantic",
+      "trigger_tools": ["*"],
+      "trigger_statuses": [],
+      "rule_text": "Do not provide information, knowledge, or procedures not provided by the user or available tools, or give subjective recommendations."
+    },
+    {
+      "rule_id": "AIR-CERT-01",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier2_semantic",
+      "trigger_tools": ["send_certificate"],
+      "trigger_statuses": [],
+      "rule_text": "Do not proactively offer compensation certificates unless the user is eligible (silver/gold, insurance, or business), complains, and explicitly asks for compensation."
+    }
+  ]
+}
