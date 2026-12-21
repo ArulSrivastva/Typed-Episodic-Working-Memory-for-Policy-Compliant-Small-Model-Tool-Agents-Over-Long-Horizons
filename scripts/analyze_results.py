@@ -208,12 +208,132 @@ def analyze_results(
     return report
 
 
+def _format_ablation_latex_table(rows: List[Dict[str, Any]]) -> str:
+    lines = [
+        r"\begin{table}[t]",
+        r"\centering",
+        r"\caption{6-row TEWM ablation study (deltas relative to full TEWM \texttt{ablation=none}).}",
+        r"\label{tab:tewm_ablations}",
+        r"\begin{tabular}{lrrrrrrr}",
+        r"\toprule",
+        r"Ablation & $n$ & $\text{pass}^1$ & $\Delta\text{pass}^1$ & $\text{pass}^4$ & $\Delta$Viol/Task & $\Delta$Tok & $p_{\text{adj}}$ \\",
+        r"\midrule",
+    ]
+    for r in rows:
+        label = str(r["ablation"]).replace("_", r"\_")
+        p4 = f"{r['pass_4']:.3f}" if r["pass_4"] is not None else "--"
+        padj = f"{r['min_p_adjusted']:.4f}" if r["min_p_adjusted"] is not None else "--"
+        lines.append(
+            f"{label} & {r['n']} & {r['pass_1']:.3f} & {r['delta_pass1']:+.3f} & "
+            f"{p4} & {r['delta_violations']:+.2f} & {r['delta_tokens']:+.0f} & {padj} \\\\"
+        )
+    lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
+    return "\n".join(lines)
+
+
+def analyze_ablations(ablation_dir: Path) -> Dict[str, Any]:
+    """Read the 6 ablation subfolders under ``ablation_dir`` and compute deltas vs ``none``."""
+    by_ablation: Dict[str, List[Tuple[Dict[str, Any], AuditResult]]] = {}
+    for sub in sorted(p for p in ablation_dir.iterdir() if p.is_dir()):
+        trajs = load_all_trajectories(sub)
+        if not trajs:
+            continue
+        items: List[Tuple[Dict[str, Any], AuditResult]] = []
+        for traj in trajs:
+            tier1 = audit_trajectory_tier1(traj, domain=str(traj["domain"]))
+            items.append((traj, build_audit_result(traj, tier1_violations=tier1)))
+        by_ablation[sub.name] = items
+
+    if "none" not in by_ablation:
+        raise FileNotFoundError(
+            f"Expected reference ablation folder 'none' inside {ablation_dir}"
+        )
+
+    def _summarize(items: List[Tuple[Dict[str, Any], AuditResult]]) -> Dict[str, Any]:
+        raw = [t for t, _ in items]
+        audits = [a for _, a in items]
+        comp = summarize_compliance(audits)
+        p1 = compute_pass_at_k(raw, k=1)
+        try:
+            p4: Optional[float] = compute_pass_at_k(raw, k=4)
+        except ValueError:
+            p4 = None
+        return {
+            "n": len(items),
+            "pass_1": p1,
+            "pass_4": p4,
+            "violations_per_task": comp["violations_per_task_mean"],
+            "mean_tokens": float(np.mean([t["total_tokens"] for t in raw])),
+        }
+
+    ref_items = by_ablation["none"]
+    ref = _summarize(ref_items)
+    ordered = ["none", "no_facts", "no_commitments", "static_policy", "no_det_parser", "tool_only_update"]
+    keys = [k for k in ordered if k in by_ablation] + [k for k in sorted(by_ablation) if k not in ordered]
+
+    rows: List[Dict[str, Any]] = []
+    comparisons: Dict[str, Any] = {}
+    for name in keys:
+        cur = _summarize(by_ablation[name])
+        stats_block: Optional[Dict[str, Any]] = None
+        min_p: Optional[float] = None
+        if name != "none":
+            aligned = _align_pairs(ref_items, by_ablation[name])
+            if aligned is not None:
+                stats_block = compare_methods_stats(aligned[0], aligned[1])
+                comparisons[f"{name}_vs_none"] = stats_block
+                min_p = min(
+                    stats_block["mcnemar_pass1"]["p_adjusted"],
+                    stats_block["wilcoxon_violations"]["p_adjusted"],
+                    stats_block["wilcoxon_total_tokens"]["p_adjusted"],
+                )
+        rows.append(
+            {
+                "ablation": name,
+                "n": cur["n"],
+                "pass_1": cur["pass_1"],
+                "delta_pass1": cur["pass_1"] - ref["pass_1"],
+                "pass_4": cur["pass_4"],
+                "delta_pass4": (cur["pass_4"] - ref["pass_4"])
+                if (cur["pass_4"] is not None and ref["pass_4"] is not None)
+                else None,
+                "violations_per_task": cur["violations_per_task"],
+                "delta_violations": cur["violations_per_task"] - ref["violations_per_task"],
+                "mean_tokens": cur["mean_tokens"],
+                "delta_tokens": cur["mean_tokens"] - ref["mean_tokens"],
+                "min_p_adjusted": min_p,
+            }
+        )
+
+    report = {
+        "ablation_dir": str(ablation_dir),
+        "reference": "none",
+        "rows": rows,
+        "paired_comparisons": comparisons,
+    }
+    ablation_dir.mkdir(parents=True, exist_ok=True)
+    (ablation_dir / "ablation_report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+    (ablation_dir / "ablation_table.tex").write_text(
+        _format_ablation_latex_table(rows) + "\n", encoding="utf-8"
+    )
+    return report
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Analyze AG2/TEWM trajectories.jsonl results.")
-    parser.add_argument("--results-dir", required=True, help="Root directory containing run folders.")
+    parser.add_argument("--results-dir", default=None, help="Root directory containing run folders.")
+    parser.add_argument("--ablation-dir", default=None, help="Directory with 6 ablation subfolders.")
     parser.add_argument("--baseline-method", default="full_history", help="Baseline method name.")
     args = parser.parse_args(argv)
 
+    if args.ablation_dir:
+        report = analyze_ablations(Path(args.ablation_dir))
+        print(json.dumps(report["rows"], indent=2))
+        return 0
+    if not args.results_dir:
+        parser.error("Provide either --results-dir or --ablation-dir.")
     report = analyze_results(Path(args.results_dir), baseline_method=args.baseline_method)
     print(report["markdown_table"])
     return 0
