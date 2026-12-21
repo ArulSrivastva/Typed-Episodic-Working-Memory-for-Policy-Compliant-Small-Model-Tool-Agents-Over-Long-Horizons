@@ -43,6 +43,10 @@ from src.agents.wrapper import (  # noqa: E402
     check_endpoint_health,
     load_protocol_profile,
 )
+from src.stress_test.horizon_injector import (  # noqa: E402
+    VALID_TARGET_HORIZONS,
+    HorizonStressEnvWrapper,
+)
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
@@ -125,6 +129,13 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         type=int,
         default=30,
         help="Maximum interaction steps per episode.",
+    )
+    parser.add_argument(
+        "--target-horizon",
+        type=int,
+        default=None,
+        choices=list(VALID_TARGET_HORIZONS),
+        help="Optional synthetic horizon length L in {10, 20, 30, 40}.",
     )
     return parser.parse_args(argv)
 
@@ -309,6 +320,7 @@ def run_experiment(
         "domain": args.domain,
         "method": args.method,
         "ablation": args.ablation,
+        "target_horizon": args.target_horizon,
         "window_size": args.window_size,
         "summary_interval": args.summary_interval,
         "task_ids": task_ids,
@@ -340,10 +352,26 @@ def run_experiment(
                 user_sim_api_key=user_cfg.get("api_key", "EMPTY"),
                 completion_fn=completion_fn or litellm_completion,
             )
+            horizon_wrapper: Optional[HorizonStressEnvWrapper] = None
+            run_env = env
+            if args.target_horizon is not None:
+                horizon_wrapper = HorizonStressEnvWrapper(
+                    env=env,
+                    domain=args.domain,
+                    target_horizon_L=args.target_horizon,
+                    seed=seed,
+                    task_id=task_id,
+                )
+                run_env = horizon_wrapper
             solve_res = agent.solve(
-                env=env,
+                env=run_env,
                 task_index=task_id,
                 max_num_steps=args.max_num_steps,
+            )
+            horizon_meta = (
+                horizon_wrapper.get_horizon_metadata()
+                if horizon_wrapper is not None
+                else {"target_horizon_L": None, "injected_distractor_turns": 0, "realized_turns": 0}
             )
             metrics = agent.last_metrics
             if metrics is None:
@@ -369,6 +397,9 @@ def run_experiment(
                 turn_count=metrics.turn_count,
                 messages=solve_res.messages,
                 cli_command=cli_command,
+                target_horizon=horizon_meta["target_horizon_L"],
+                injected_distractor_turns=horizon_meta["injected_distractor_turns"],
+                realized_turns=horizon_meta["realized_turns"],
             )
             write_jsonl_record(trajectories_path, record)
 
