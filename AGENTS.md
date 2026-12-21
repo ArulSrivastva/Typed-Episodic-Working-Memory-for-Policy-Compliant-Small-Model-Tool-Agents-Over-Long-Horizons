@@ -30,6 +30,6 @@
 - NEVER commit `.env`, API keys, model weights, or any single file larger than 25 MB.
 - Pin `external/tau-bench` as a Git submodule; never modify files inside it.
 - Before proposing a commit, run `pytest` and show me `git status` + a 1-line summary of changed files.
-- Use prefixed commit messages (`feat:`, `fix:`, `test:`, `exp:`, `docs:`).
+- Use minimal plain commit messages (max 6 words, no prefixes like `feat:` or `docs:`).
 
 
