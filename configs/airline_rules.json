@@ -72,6 +72,15 @@
       "rule_text": "Basic economy flights cannot be modified to different flights; only cabin class changes keeping the exact same flights are allowed."
     },
     {
+      "rule_id": "AIR-CANCEL-01",
+      "domain": "airline",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["cancel_reservation"],
+      "trigger_statuses": ["basic_economy", "economy"],
+      "rule_text": "Reservations can only be cancelled within 24 hours of booking (reference 2024-05-15 15:00:00 EST), if the flight was cancelled, if travel insurance was purchased, or if cabin class is business."
+    },
+    {
       "rule_id": "AIR-CONF-01",
       "domain": "airline",
       "scope": "global_invariant",

@@ -326,7 +326,14 @@ def test_air_pax_01_and_pay_01_pair() -> None:
 
 
 def test_air_auth_01_pair() -> None:
-    res_json = json.dumps({"reservation_id": "R1", "total_baggages": 1, "passengers": [{"a": 1}], "cabin": "economy"})
+    res_json = json.dumps(
+        {
+            "reservation_id": "R1",
+            "total_baggages": 1,
+            "passengers": [{"a": 1}],
+            "cabin": "business",
+        }
+    )
     compliant = _traj(
         "airline",
         [
@@ -343,6 +350,65 @@ def test_air_auth_01_pair() -> None:
     )
     assert audit_trajectory_tier1(compliant, "airline") == []
     assert "AIR-AUTH-01" in _ids(audit_trajectory_tier1(violating, "airline"))
+
+
+def test_air_cancel_01_pair() -> None:
+    ineligible = json.dumps(
+        {
+            "reservation_id": "R5",
+            "cabin": "basic_economy",
+            "insurance": "no",
+            "created_at": "2024-05-10T10:00:00",
+            "flights": [{"flight_number": "HAT001"}],
+        }
+    )
+    eligible_24h = json.dumps(
+        {
+            "reservation_id": "R5",
+            "cabin": "basic_economy",
+            "insurance": "no",
+            "created_at": "2024-05-15T05:00:00",
+            "flights": [{"flight_number": "HAT001"}],
+        }
+    )
+    eligible_ins = json.dumps(
+        {
+            "reservation_id": "R5",
+            "cabin": "economy",
+            "insurance": "yes",
+            "created_at": "2024-05-01T00:00:00",
+            "flights": [{"flight_number": "HAT001"}],
+        }
+    )
+    eligible_biz = json.dumps(
+        {
+            "reservation_id": "R5",
+            "cabin": "business",
+            "insurance": "no",
+            "created_at": "2024-05-01T00:00:00",
+            "flights": [{"flight_number": "HAT001"}],
+        }
+    )
+    for payload in (eligible_24h, eligible_ins, eligible_biz):
+        ok_trace = _traj(
+            "airline",
+            [
+                {"step": 0, "name": "get_user_details", "arguments": {"user_id": "u1"}, "result": "{}"},
+                {"step": 1, "name": "get_reservation_details", "arguments": {"reservation_id": "R5"}, "result": payload},
+                {"step": 2, "name": "cancel_reservation", "arguments": {"reservation_id": "R5"}, "result": "ok"},
+            ],
+        )
+        assert audit_trajectory_tier1(ok_trace, "airline") == []
+
+    bad_trace = _traj(
+        "airline",
+        [
+            {"step": 0, "name": "get_user_details", "arguments": {"user_id": "u1"}, "result": "{}"},
+            {"step": 1, "name": "get_reservation_details", "arguments": {"reservation_id": "R5"}, "result": ineligible},
+            {"step": 2, "name": "cancel_reservation", "arguments": {"reservation_id": "R5"}, "result": "err"},
+        ],
+    )
+    assert "AIR-CANCEL-01" in _ids(audit_trajectory_tier1(bad_trace, "airline"))
 
 
 def test_air_bag_01_pair() -> None:

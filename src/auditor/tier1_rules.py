@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
@@ -76,6 +77,38 @@ _AIRLINE_MUTATION_TOOLS: Set[str] = {
     "update_reservation_passengers",
     "cancel_reservation",
 }
+
+_AIRLINE_REFERENCE_TIME = datetime(2024, 5, 15, 15, 0, 0)
+
+
+def _is_within_24_hours(created_at: Any) -> bool:
+    """Return True if created_at ISO timestamp is within 24h of wiki reference time."""
+    if not isinstance(created_at, str) or not created_at.strip():
+        return False
+    cleaned = created_at.strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(cleaned).replace(tzinfo=None)
+    except ValueError:
+        return False
+    delta_hours = (_AIRLINE_REFERENCE_TIME - dt).total_seconds() / 3600.0
+    return -1e-6 <= delta_hours <= 24.0
+
+
+def _is_airline_cancellation_eligible(reservation: Dict[str, Any]) -> bool:
+    """Check deterministic cancellation eligibility strictly from airline/wiki.md."""
+    if reservation.get("cabin") == "business":
+        return True
+    insurance = reservation.get("insurance")
+    if insurance is True or str(insurance).lower() in {"yes", "true"}:
+        return True
+    if _is_within_24_hours(reservation.get("created_at")):
+        return True
+    flights = reservation.get("flights") or []
+    if isinstance(flights, list):
+        for fl in flights:
+            if isinstance(fl, dict) and str(fl.get("status", "")).lower() == "cancelled":
+                return True
+    return False
 
 
 def load_rule_bank(domain: str, configs_dir: str | Path = "configs") -> Dict[str, Any]:
@@ -441,6 +474,20 @@ def _audit_airline(data: Dict[str, Any]) -> List[PolicyViolation]:
                                 evidence=f"Modified basic_economy flights from {prev_nums} to {new_nums}.",
                             )
                         )
+
+            if name == "cancel_reservation" and prev is not None:
+                if not _is_airline_cancellation_eligible(prev):
+                    violations.append(
+                        PolicyViolation(
+                            rule_id="AIR-CANCEL-01",
+                            turn_index=step,
+                            tool_name=name,
+                            evidence=(
+                                f"Cancelled ineligible {prev.get('cabin')!r} reservation {res_id} "
+                                f"(created_at={prev.get('created_at')!r}, insurance={prev.get('insurance')!r})."
+                            ),
+                        )
+                    )
 
     return violations
 
