@@ -1,0 +1,25 @@
+# Python caches & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Personal agent configs
+.agents/
+
+# Logs & temporary files
+logs/
+*.log
+
+# Keep results/ structure tracked; ignore bulky raw caches if needed
+# (Remove or refine as experiment logging policies evolve.)
