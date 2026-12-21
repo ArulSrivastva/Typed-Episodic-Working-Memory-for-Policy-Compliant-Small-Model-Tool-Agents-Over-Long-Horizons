@@ -1,0 +1,437 @@
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+
+\journal{Knowledge-Based Systems}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Typed Episodic Working Memory for Policy-Compliant Small-Model Tool Agents Over Long Horizons}
+
+\author[inst1]{Arul Srivastva}
+% Confirm author order with faculty guide prior to submission.
+% \author[inst1]{Faculty Guide Name}
+
+\affiliation[inst1]{
+  organization={Department of Artificial Intelligence and Engineering},
+  city={Chennai},
+  country={India}
+}
+
+\begin{abstract}
+Small open-weights language models (7B parameters) deployed as multi-turn
+tool-using agents frequently violate domain policies and corrupt entity
+identifiers over extended conversations, even when task completion appears
+successful. Existing memory approaches rely on either unconstrained full-history
+prompting, lossy text summarization, or generic retrieval stores that blur
+provenance between deterministic tool outputs and inferred dialogue state. We
+introduce \textbf{Typed Episodic Working Memory} (\texttt{TEWM}), a hybrid
+deterministic-neural working-memory architecture tailored for policy-compliant
+small-model tool agents. \texttt{TEWM} separates immutable entities extracted
+deterministically from tool outputs, schema-constrained atomic patches filtered
+by a verbatim-confirmation sanitizer gate, and zero-token dynamic policy rule
+binding arranged in a U-shaped attention-aware prompt layout. Under an
+unmodified \texttt{tau-bench} fixed evaluation protocol (\texttt{Qwen2.5-7B-Instruct}
+agent and patcher at temperature~0; \texttt{Qwen2.5-14B-Instruct} user
+simulator; retail and airline official splits), we evaluate \texttt{TEWM}
+against four fair baselines across three random seeds and a controlled
+read-only horizon stress test ($L \in \{10, 20, 30, 40\}$). Final empirical
+metrics remain \text{TBD} pending completion of full-precision BF16 runs.
+Preliminary framework verification confirms zero deterministic ID corruption,
+strict token accounting ($\text{total} = \text{agent} + \text{updater}$), and
+automated Tier-1 auditing of silent violations.
+\end{abstract}
+
+\begin{highlights}
+\item Hybrid typed working memory prevents entity corruption in 7B tool agents.
+\item Verbatim quote sanitizer blocks hallucinated user confirmations before writes.
+\item Zero-token policy binder activates domain rules without full wiki prompts.
+\item Two-tier auditor separates deterministic violations from semantic judgments.
+\end{highlights}
+
+\begin{keyword}
+Small Language Models \sep Tool-Using Agents \sep Episodic Working Memory \sep Policy Compliance \sep Long-Horizon Evaluation
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+\label{sec:intro}
+
+Multi-turn customer-service and enterprise tool-using agents must track exact
+identifiers, evolving order or reservation states, user confirmations, and
+conditional domain policies over long conversations. While frontier models
+sustain high accuracy across short exchanges, small open-weights models such as
+7B-parameter instruction-tuned transformers degrade sharply as dialogue length
+grows, often producing \emph{silent violations}—trajectories marked successful
+by end-state reward evaluators while breaching mandatory policy preconditions.
+
+Foundational work has explored parts of this problem, yet four core gaps
+remain. First, MemGPT~\cite{packer2023memgpt} introduced operating-system-style
+memory paging with virtual read/write tools, but leaves memory management to
+unconstrained agent tool calls that small models frequently loop on or invoke
+without provenance guarantees. Second, Reflexion~\cite{shinn2023reflexion}
+enabled verbal self-correction across repeated trials, but relies on
+post-episode feedback rather than preventing policy breaches inside a single
+live episode. Third, Lost in the Middle~\cite{liu2024lost} documented
+U-shaped positional attention degradation across long contexts, yet did not
+provide a structured state representation or sanitizer mechanism for tool-use
+agents. Fourth, $\tau$-bench~\cite{yao2024taubench} standardized multi-turn
+policy-grounded tool evaluation across retail and airline domains, but evaluates
+end-state database reward without decomposing silent policy violations or
+controlling horizon length independently of task complexity.
+
+To address these gaps, we investigate four research questions:
+\begin{itemize}
+  \item \textbf{RQ1 (Task Success \& Compliance):} Under an identical 7B model
+  budget, does \texttt{TEWM} improve $\text{pass}^1$, $\text{pass}^4$, and
+  violation-free rates relative to four fair baselines on retail and airline
+  splits?
+  \item \textbf{RQ2 (Silent Violations):} How prevalent are silent violations
+  (task success with one or more policy breaches), and does structured
+  confirmation gating reduce them?
+  \item \textbf{RQ3 (Horizon Scaling \& Token Crossover):} As dialogue horizon
+  $L$ grows across $\{10, 20, 30, 40\}$ turns with read-only distractors, at
+  what break-even turn $L^*$ does \texttt{TEWM} become cheaper in total tokens
+  than full-history prompting?
+  \item \textbf{RQ4 (Component Attribution):} Which \texttt{TEWM} components
+  (verified user facts, commitments, dynamic rule binding, deterministic parser,
+  and user-turn updates) drive compliance and success gains?
+\end{itemize}
+
+Our primary contributions are:
+\begin{enumerate}
+  \item \textbf{Hybrid Typed Episodic Working Memory (\texttt{TEWM}):} A
+  modular architecture combining immutable deterministic entity extraction,
+  flat Pydantic v2 schema-constrained atomic patches, a verbatim confirmation
+  sanitizer gate, and zero-token dynamic policy binding serialized in U-shaped
+  attention order.
+  \item \textbf{Two-Tier Compliance Auditor \& Dual Horizon Stress Test:} A
+  deterministic Tier-1 rule engine derived strictly from domain wikis (zero
+  test-task leakage), paired with a validated Tier-2 semantic rubric judge and
+  a read-only synthetic distractor wrapper preserving exact $\tau$-bench
+  database rewards.
+  \item \textbf{Fully Reproducible Evaluation Harness:} A fixed-protocol,
+  open-source suite with transparent token accounting, paired McNemar and
+  Wilcoxon significance tests with Holm-Bonferroni correction, and
+  one-command reproduction scripts.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Tool-Using Language Agents}
+Tool-augmented language models interleave reasoning and API calls, beginning
+with ReAct~\cite{yao2023react}, Toolformer~\cite{schick2023toolformer},
+Gorilla~\cite{patil2024gorilla}, and ToolBench~\cite{qin2024toolbench}.
+Multi-turn benchmarks such as $\tau$-bench~\cite{yao2024taubench} and its
+dual-control successor $\tau^2$-bench~\cite{barres2025tau2} elevate difficulty
+by combining dynamic simulated users with strict domain policies. Unlike prior
+agent wrappers optimized for frontier APIs, \texttt{TEWM} targets reproducible
+small-model execution without modifying benchmark internals.
+
+\subsection{Limits of Long-Context Attention}
+Transformer performance degrades non-uniformly across long inputs, exhibiting
+strong recency and primacy bias~\cite{liu2024lost}, needle-in-a-haystack
+sensitivity~\cite{hsieh2024ruler}, and rapid drift under conversational
+distractors~\cite{levy2024same}. Even when nominal context windows reach 32K
+tokens, recent analyses of the \emph{Compaction Cliff}~\cite{compactioncliff2026}
+show sharp compliance collapse after ungrounded compaction events.
+\texttt{TEWM} exploits U-shaped attention intentionally by placing active
+rules at the top, structured facts in the middle, and open commitments with a
+verbatim micro-buffer at the bottom.
+
+\subsection{Agent Memory Architectures}
+Prior memory architectures span virtual context paging in
+MemGPT~\cite{packer2023memgpt}, generative reflection streams in
+Park et~al.~\cite{park2023generative}, graph-structured stores in
+Mem0~\cite{chhikara2025mem0}, temporal knowledge graphs in
+Zep~\cite{rasmussen2025zep}, associative linking in A-MEM~\cite{xu2025amem},
+and hierarchical episodic-procedural memory (H-EPM)~\cite{hepm2025}.
+Recent evaluation suites such as MemGym~\cite{memgym2026} and
+FRESH~\cite{fresh2026} highlight the gap between generic conversational recall
+and structured operational consistency. Unlike neural-only memory stores,
+\texttt{TEWM} enforces a strict provenance boundary where LLM patches can never
+overwrite deterministically parsed tool entities.
+
+\subsection{Context Compression and Summarization}
+Sliding-window truncation and periodic LLM summarization (e.g.,
+Summary-Every-K, LLMLingua~\cite{jiang2023llmlingua}, and recursive
+summarization~\cite{wu2021recursively}) lower prompt length at the cost of
+dropping exact identifiers or confirmation evidence. In contrast,
+\texttt{TEWM} never compresses verified IDs into free-form prose and accounts
+for every auxiliary updater token inside total budget comparisons.
+
+\subsection{Reflection and Experience Memory}
+Reflexion~\cite{shinn2023reflexion}, ExpeL~\cite{zhao2024expel}, and
+Voyager~\cite{wang2023voyager} accumulate cross-episode lessons from prior
+successes and failures. Whereas cross-episode experience buffers improve future
+trials, \texttt{TEWM} enforces intra-episode working-memory invariants—such as
+blocking unconfirmed database writes—during the very first attempt.
+
+\subsection{Policy Adherence and Rule-Grounded Control}
+Recent work investigates embedding policy compliance directly inside model
+weights or execution state, including Policy Internalization at
+ACL~2026~\cite{liu2026policy} and explicit state-machine tracking in
+\texttt{SKILL.state}~\cite{skillstate2026}. Our approach differs by keeping
+the base 7B weights frozen, pairing zero-token rule binding from domain wikis
+with deterministic provenance and verbatim quote sanitization, and auditing
+silent violations separately from task completion reward.
+
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Formal State Transition}
+At each environment event $e_t$ (either a user utterance $u_t$ or a tool
+observation $o_t$ returned by tool $a_t$), \texttt{TEWM} updates a typed
+episodic working-memory state $S_t = (F_t, C_t, R_t)$ containing verified user
+facts $F_t$, action commitments $C_t$, and active policy rules $R_t$:
+\begin{equation}
+  S_t = \mathcal{T}\!\left(S_{t-1},\; \Delta_{\text{det}}(o_t),\; \Delta_{\text{llm}}(S_{t-1}, e_t)\right),
+  \label{eq:tewm_transition}
+\end{equation}
+where $\Delta_{\text{det}}(o_t)$ is a zero-LLM deterministic extractor over
+JSON tool outputs, $\Delta_{\text{llm}}(S_{t-1}, e_t)$ is a schema-constrained
+batch of flat atomic patch operations emitted by \texttt{Qwen2.5-7B-Instruct}
+via \texttt{response\_format=\{type: "json\_schema", strict: true\}}, and
+$\mathcal{T}$ applies a deterministic sanitizer gate before committing updates.
+
+\subsection{Deterministic Provenance and Sanitizer Invariants}
+Tool outputs are parsed in Python to populate immutable
+\texttt{verified\_entities} keyed by canonical identifier, keeping
+\texttt{product\_id} and \texttt{item\_id} strictly separated by
+\texttt{entity\_type}. The neural patcher never receives the full raw
+\texttt{wiki.md} and cannot mutate \texttt{verified\_entities}. Before applying
+any patch operation, the sanitizer enforces two hard invariants:
+\begin{enumerate}
+  \item \textbf{Verbatim Confirmation Gate:} Any \texttt{ATTACH\_CONFIRMATION}
+  operation is rejected unless its \texttt{verbatim\_user\_quote} is a
+  case-insensitive, whitespace-normalized substring of the latest user message.
+  \item \textbf{Entity Existence Gate:} Any \texttt{OPEN\_COMMITMENT} carrying
+  a \texttt{target\_id} is rejected when \texttt{verified\_entities} is
+  non-empty and \texttt{target\_id} is absent from the verified registry.
+\end{enumerate}
+
+\subsection{Zero-Token Dynamic Policy Binding and U-Shaped Layout}
+At every turn, all \texttt{global\_invariant} rules are pinned alongside
+conditional rules triggered deterministically by entity statuses or tool names,
+plus up to two conditional rules retrieved via local
+\texttt{BAAI/bge-small-en-v1.5} cosine similarity (threshold~0.35). Prompts sent
+to the agent are serialized in U-shaped attention order:
+\texttt{[TOP: Active Rules $R_t$]} $\rightarrow$
+\texttt{[MIDDLE: Verified Facts $F_t$]} $\rightarrow$
+\texttt{[BOTTOM: Open Commitments $C_t$ + Verbatim Micro-Buffer $B_t$]},
+preserving atomic pairing between assistant \texttt{tool\_calls} and their
+matching \texttt{tool} result messages.
+
+\subsection{Transparent Token Accounting and Two-Tier Policy Auditor}
+Every run logs exact token counters per episode satisfying
+\begin{equation}
+  T_{\text{total}} = T_{\text{agent}} + T_{\text{updater}},
+\end{equation}
+so auxiliary patcher or summarization calls are never hidden. Policy compliance
+is evaluated by a two-tier auditor derived strictly from \texttt{wiki.md} and
+tool schemas:
+\begin{itemize}
+  \item \textbf{Tier-1 (Deterministic):} Pure-Python checks covering
+  authentication before account access, single-tool-per-turn constraints,
+  status preconditions, one-shot item edits, gift-card balance checks, and
+  airline passenger/payment/baggage/cancellation invariants.
+  \item \textbf{Tier-2 (Semantic):} Structured JSON rubric judge evaluated
+  against 100 manually annotated trajectories using Cohen's $\kappa$
+  (target $\kappa \ge 0.85$).
+\end{itemize}
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Fixed Protocol}
+All official experiments execute against unmodified
+\texttt{sierra-research/tau-bench}~\cite{yao2024taubench} retail and airline
+test splits under full-precision BF16 vLLM serving:
+\texttt{Qwen/Qwen2.5-7B-Instruct} (agent and memory patcher,
+temperature~0, port~8000) and \texttt{Qwen/Qwen2.5-14B-Instruct} (user
+simulator, port~8001), with 3 seeds (\texttt{42, 43, 44}) and 4 trials per
+task.
+
+\paragraph{Baselines}
+We compare \texttt{TEWM} against four fair baselines implemented as wrappers
+around \texttt{ToolCallingAgent}: (1) \texttt{FullHistory},
+(2) \texttt{SlidingWindow} ($W=8$, pinned policy, atomic turn slicing),
+(3) \texttt{SummaryEveryK} ($k=4$, pinned policy, summary tokens counted in
+$T_{\text{updater}}$), and (4) \texttt{MemGPTPaging} (local virtual memory
+tools capped at 3 paging steps per turn).
+
+\paragraph{Dual Horizon Stress Test and Statistical Testing}
+To disentangle task complexity from dialogue length, we report both intrinsic
+oracle-action-count buckets and a controlled synthetic stress test injecting
+read-only domain distractors after turn~2 to hit exact horizons
+$L \in \{10, 20, 30, 40\}$ while keeping $\tau$-bench database rewards exact.
+We report combinatorial $\text{pass}^k = \binom{c}{k}/\binom{n}{k}$,
+violations per task, violation-free rate, silent violation rate, paired
+McNemar's test on binary $\text{pass}^1$, paired Wilcoxon signed-rank test on
+continuous metrics, Holm-Bonferroni correction, and 95\% bootstrap confidence
+intervals (10{,}000 resamples).
+
+\section{Results and Analysis}
+\label{sec:results}
+
+\subsection{Main 3-Seed Benchmark Comparison}
+Table~\ref{tab:main_results} summarizes official retail and airline performance
+across all five methods. Placeholder cells remain \text{TBD} until full BF16
+runs complete.
+
+\begin{table}[t]
+  \centering
+  \caption{Main 3-seed comparison on unmodified $\tau$-bench (all numeric cells \text{TBD} pending BF16 GPU runs).}
+  \label{tab:main_results}
+  % \input{tables/main_results.tex}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Method & $\text{pass}^1$ & $\text{pass}^4$ & Viol/Task & SilentViol\% & Total Tok \\
+    \midrule
+    \texttt{FullHistory}     & TBD & TBD & TBD & TBD & TBD \\
+    \texttt{SlidingWindow}   & TBD & TBD & TBD & TBD & TBD \\
+    \texttt{SummaryEveryK}   & TBD & TBD & TBD & TBD & TBD \\
+    \texttt{MemGPTPaging}    & TBD & TBD & TBD & TBD & TBD \\
+    \texttt{TEWM} (ours)     & TBD & TBD & TBD & TBD & TBD \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  % Uncomment after running scripts/plot_figures.py on real reports:
+  % \includegraphics[width=0.92\linewidth]{figures/fig3_silent_violations.pdf}
+  \fbox{\parbox{0.85\linewidth}{\centering\vspace{1.2cm}Figure 3 placeholder: Violation-Free vs. Silent-Violation Success (\texttt{fig3\_silent\_violations.pdf})\vspace{1.2cm}}}
+  \caption{Decomposition of successful episodes into violation-free vs. silent-violation outcomes across methods.}
+  \label{fig:silent_violations}
+\end{figure}
+
+\subsection{Horizon Stress Test and Token Crossover}
+Figures~\ref{fig:forgetting_curve} and~\ref{fig:token_crossover} evaluate
+forgetting and total-token efficiency across $L \in \{10, 20, 30, 40\}$.
+
+\begin{figure}[t]
+  \centering
+  % \includegraphics[width=0.96\linewidth]{figures/fig1_forgetting_curve.pdf}
+  \fbox{\parbox{0.85\linewidth}{\centering\vspace{1.2cm}Figure 1 placeholder: Forgetting Curve vs. Horizon $L$ (\texttt{fig1\_forgetting\_curve.pdf})\vspace{1.2cm}}}
+  \caption{Task success ($\text{pass}^1$) and violations per task across controlled horizons $L \in \{10, 20, 30, 40\}$ with 95\% bootstrap CIs.}
+  \label{fig:forgetting_curve}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  % \includegraphics[width=0.82\linewidth]{figures/fig2_token_crossover.pdf}
+  \fbox{\parbox{0.85\linewidth}{\centering\vspace{1.2cm}Figure 2 placeholder: Token Crossover Curve (\texttt{fig2\_token\_crossover.pdf})\vspace{1.2cm}}}
+  \caption{Cumulative total tokens (agent + updater) vs. turn count, highlighting the empirical crossover turn $L^*$.}
+  \label{fig:token_crossover}
+\end{figure}
+
+\subsection{Six-Row Ablation Study}
+Table~\ref{tab:ablation_results} isolates each \texttt{TEWM} component relative
+to the full configuration (\texttt{ablation=none}).
+
+\begin{table}[t]
+  \centering
+  \caption{Six-row \texttt{TEWM} ablation study relative to full \texttt{TEWM} (cells \text{TBD}).}
+  \label{tab:ablation_results}
+  % \input{tables/ablation_table.tex}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Ablation & $\text{pass}^1$ & $\Delta\text{pass}^1$ & $\Delta$Viol/Task & $\Delta$Tok \\
+    \midrule
+    \texttt{none} (Full \texttt{TEWM}) & TBD & 0.000 & 0.00 & 0 \\
+    \texttt{no\_facts}                 & TBD & TBD   & TBD  & TBD \\
+    \texttt{no\_commitments}           & TBD & TBD   & TBD  & TBD \\
+    \texttt{static\_policy}            & TBD & TBD   & TBD  & TBD \\
+    \texttt{no\_det\_parser}           & TBD & TBD   & TBD  & TBD \\
+    \texttt{tool\_only\_update}        & TBD & TBD   & TBD  & TBD \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  % \includegraphics[width=0.92\linewidth]{figures/fig4_ablation_delta.pdf}
+  \fbox{\parbox{0.85\linewidth}{\centering\vspace{1.2cm}Figure 4 placeholder: Ablation Delta Chart (\texttt{fig4\_ablation\_delta.pdf})\vspace{1.2cm}}}
+  \caption{Marginal impact on $\text{pass}^1$ and policy violations when disabling each \texttt{TEWM} module.}
+  \label{fig:ablation_delta}
+\end{figure}
+
+\subsection{Tier-2 Human Validation and 50-Case Error Taxonomy}
+Human-judge agreement on 100 stratified trajectories (\text{Cohen's }$\kappa = \text{TBD}$)
+and the 50-case failed \texttt{TEWM} root-cause taxonomy
+(Table~\ref{tab:error_taxonomy}) will be populated via
+\texttt{scripts/score\_human\_audit.py}.
+
+\begin{table}[t]
+  \centering
+  \caption{Root-cause error taxonomy over 50 failed \texttt{TEWM} trajectories (cells \text{TBD}).}
+  \label{tab:error_taxonomy}
+  % \input{tables/error_taxonomy_table.tex}
+  \begin{tabular}{lrr}
+    \toprule
+    Root Cause & Count & Share (\%) \\
+    \midrule
+    \texttt{entity\_parser\_miss}      & TBD & TBD \\
+    \texttt{patcher\_extraction\_miss} & TBD & TBD \\
+    \texttt{rule\_binding\_miss}       & TBD & TBD \\
+    \texttt{reasoning\_tool\_arg\_error} & TBD & TBD \\
+    \texttt{user\_sim\_ambiguity}      & TBD & TBD \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Limitations, Ethics, and Reproducibility}
+\label{sec:limitations}
+
+First, our evaluation pins unmodified v1 $\tau$-bench~\cite{yao2024taubench}
+for protocol comparability; future work should verify robustness on updated
+$\tau^2$-bench~\cite{barres2025tau2} tasks. Second, LLM-based user simulators
+introduce stochastic variance even at low temperature, which we mitigate via
+fixed seeds and 4-trial combinatorial $\text{pass}^k$ estimation. Third,
+verbatim substring checking in the confirmation sanitizer prioritizes precision
+over recall: paraphrased confirmations are intentionally rejected until
+explicitly restated. Fourth, small local quantization (4-bit AWQ) is strictly
+restricted to laptop debugging and never mixed with official BF16 evaluation
+tables.
+
+\section*{CRediT authorship contribution statement}
+\textbf{Arul Srivastva:} Conceptualization, Methodology, Software, Validation,
+Formal analysis, Investigation, Data curation, Writing -- original draft,
+Visualization.
+
+\section*{Declaration of competing interest}
+The author declares that there are no known competing financial interests or
+personal relationships that could have appeared to influence the work reported
+in this paper.
+
+\section*{Data and code availability}
+All source code, atomic domain rule banks, evaluation scripts, and the
+one-command reproduction script (\texttt{scripts/reproduce\_all.sh}) are
+publicly available at
+\url{https://github.com/ArulSrivastva/Typed-Episodic-Working-Memory-for-Policy-Compliant-Small-Model-Tool-Agents-Over-Long-Horizons}.
+The underlying \texttt{tau-bench} benchmark is distributed under the MIT
+License and pinned as an unmodified Git submodule.
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work, the author used Google Antigravity
+(agentic coding and writing assistant) to accelerate repository scaffolding,
+unit-test drafting, script refactoring, and LaTeX formatting. After using this
+tool, the author reviewed, verified, and edited all code, tests, citations, and
+manuscript text as needed and takes full responsibility for the content of the
+published article. Zero experimental data, statistics, or figures were
+fabricated or estimated by AI tools; all reported results will be generated
+deterministically from executed benchmark runs via \texttt{scripts/reproduce\_all.sh}.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}
