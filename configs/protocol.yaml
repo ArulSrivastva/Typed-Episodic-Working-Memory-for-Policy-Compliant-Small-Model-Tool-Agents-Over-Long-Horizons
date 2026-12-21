@@ -1,0 +1,90 @@
+# AG2 Experiment Protocol Configuration
+# Strict two-profile workflow: local_dev_8gb (debugging/plumbing only) vs prod_ag2_fixed (official evaluation).
+
+default_profile: local_dev_8gb
+
+profiles:
+  prod_ag2_fixed:
+    description: "Official full-precision BF16 AG2 protocol (requires ~55-65 GB VRAM, e.g., A100 80GB)."
+    official_results_allowed: true
+    agent:
+      model: "Qwen/Qwen2.5-7B-Instruct"
+      provider: "openai"
+      dtype: "bfloat16"
+      quantization: null
+      base_url: "http://localhost:8000/v1"
+      api_key_env: "AGENT_OPENAI_API_KEY"
+      api_key_default: "EMPTY"
+      port: 8000
+      temperature: 0.0
+      max_model_len: 32768
+      gpu_memory_utilization: 0.45
+      enable_auto_tool_choice: true
+      tool_call_parser: "hermes"
+    updater:
+      model: "Qwen/Qwen2.5-7B-Instruct"
+      provider: "openai"
+      base_url: "http://localhost:8000/v1"
+      api_key_env: "AGENT_OPENAI_API_KEY"
+      api_key_default: "EMPTY"
+      temperature: 0.0
+    user_simulator:
+      model: "Qwen/Qwen2.5-14B-Instruct"
+      provider: "openai"
+      dtype: "bfloat16"
+      quantization: null
+      base_url: "http://localhost:8001/v1"
+      api_key_env: "USER_SIM_OPENAI_API_KEY"
+      api_key_default: "EMPTY"
+      port: 8001
+      temperature: 0.0
+      max_model_len: 16384
+      gpu_memory_utilization: 0.45
+    benchmark:
+      name: "sierra-research/tau-bench"
+      domains: ["retail", "airline"]
+      split: "test"
+      num_trials: 4
+      seeds: [42, 43, 44]
+
+  local_dev_8gb:
+    description: "RTX 4070 Laptop 8GB VRAM local development profile (4-bit AWQ; NOT for final paper tables)."
+    official_results_allowed: false
+    agent:
+      model: "Qwen/Qwen2.5-7B-Instruct-AWQ"
+      provider: "openai"
+      dtype: "auto"
+      quantization: "awq_marlin"
+      base_url: "http://localhost:8000/v1"
+      api_key_env: "AGENT_OPENAI_API_KEY"
+      api_key_default: "EMPTY"
+      port: 8000
+      temperature: 0.0
+      max_model_len: 8192
+      gpu_memory_utilization: 0.85
+      enable_auto_tool_choice: true
+      tool_call_parser: "hermes"
+    updater:
+      model: "Qwen/Qwen2.5-7B-Instruct-AWQ"
+      provider: "openai"
+      base_url: "http://localhost:8000/v1"
+      api_key_env: "AGENT_OPENAI_API_KEY"
+      api_key_default: "EMPTY"
+      temperature: 0.0
+    user_simulator:
+      # Configure via environment variables for cheap external OpenAI-compatible API
+      # or reuse local 4-bit 7B strictly for plumbing checks.
+      model_env: "USER_SIM_MODEL"
+      model: "Qwen/Qwen2.5-7B-Instruct-AWQ"
+      provider: "openai"
+      base_url_env: "USER_SIM_BASE_URL"
+      base_url: "http://localhost:8000/v1"
+      api_key_env: "USER_SIM_OPENAI_API_KEY"
+      api_key_default: "EMPTY"
+      temperature: 0.0
+    benchmark:
+      name: "sierra-research/tau-bench"
+      domains: ["retail", "airline"]
+      split: "test"
+      num_trials: 1
+      seeds: [42]
