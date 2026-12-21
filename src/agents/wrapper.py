@@ -107,6 +107,9 @@ class TrajectoryRecord(BaseModel):
     turn_count: int = Field(ge=0)
     messages: List[Dict[str, Any]] = Field(default_factory=list)
     cli_command: str
+    target_horizon: Optional[int] = None
+    injected_distractor_turns: int = Field(default=0, ge=0)
+    realized_turns: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def validate_accounting(self) -> "TrajectoryRecord":
@@ -148,6 +151,8 @@ def load_protocol_profile(
 
     # Resolve environment variable overrides without mutating the source file.
     agent_cfg = dict(profile["agent"])
+    if "base_url_env" in agent_cfg:
+        agent_cfg["base_url"] = os.getenv(agent_cfg["base_url_env"], agent_cfg["base_url"])
     agent_cfg["api_key"] = os.getenv(
         agent_cfg.get("api_key_env", "AGENT_OPENAI_API_KEY"),
         agent_cfg.get("api_key_default", "EMPTY"),
@@ -155,6 +160,8 @@ def load_protocol_profile(
     profile["agent"] = agent_cfg
 
     updater_cfg = dict(profile["updater"])
+    if "base_url_env" in updater_cfg:
+        updater_cfg["base_url"] = os.getenv(updater_cfg["base_url_env"], updater_cfg["base_url"])
     updater_cfg["api_key"] = os.getenv(
         updater_cfg.get("api_key_env", "AGENT_OPENAI_API_KEY"),
         updater_cfg.get("api_key_default", "EMPTY"),
