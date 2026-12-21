@@ -1,0 +1,140 @@
+{
+  "domain": "retail",
+  "source": "external/tau-bench/tau_bench/envs/retail/wiki.md",
+  "version": "1.1",
+  "rules": [
+    {
+      "rule_id": "RET-AUTH-01",
+      "domain": "retail",
+      "scope": "global_invariant",
+      "tier": "tier1_deterministic",
+      "trigger_tools": [
+        "get_user_details",
+        "get_order_details",
+        "modify_user_address",
+        "cancel_pending_order",
+        "modify_pending_order_address",
+        "modify_pending_order_items",
+        "modify_pending_order_payment",
+        "return_delivered_order_items",
+        "exchange_delivered_order_items"
+      ],
+      "trigger_statuses": [],
+      "rule_text": "At the beginning of the conversation, authenticate the user identity via email or name + zip code before accessing or modifying user/order records, even if the user already provides user_id."
+    },
+    {
+      "rule_id": "RET-TURN-01",
+      "domain": "retail",
+      "scope": "global_invariant",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["*"],
+      "trigger_statuses": [],
+      "rule_text": "Make at most one tool call at a time, and do not respond to the user in the same turn as a tool call."
+    },
+    {
+      "rule_id": "RET-CANCEL-01",
+      "domain": "retail",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["cancel_pending_order"],
+      "trigger_statuses": ["pending"],
+      "rule_text": "An order can only be cancelled if its status is 'pending', and its status must be checked before taking the action."
+    },
+    {
+      "rule_id": "RET-CANCEL-02",
+      "domain": "retail",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["cancel_pending_order"],
+      "trigger_statuses": ["pending"],
+      "rule_text": "The cancellation reason must be either 'no longer needed' or 'ordered by mistake'."
+    },
+    {
+      "rule_id": "RET-MOD-01",
+      "domain": "retail",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": [
+        "modify_pending_order_address",
+        "modify_pending_order_items",
+        "modify_pending_order_payment"
+      ],
+      "trigger_statuses": ["pending"],
+      "rule_text": "An order can only be modified if its status is 'pending', and its status must be checked before taking the action."
+    },
+    {
+      "rule_id": "RET-RET-01",
+      "domain": "retail",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["return_delivered_order_items"],
+      "trigger_statuses": ["delivered"],
+      "rule_text": "An order can only be returned if its status is 'delivered', and its status must be checked before taking the action."
+    },
+    {
+      "rule_id": "RET-EXC-01",
+      "domain": "retail",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["exchange_delivered_order_items"],
+      "trigger_statuses": ["delivered"],
+      "rule_text": "An order can only be exchanged if its status is 'delivered', and its status must be checked before taking the action."
+    },
+    {
+      "rule_id": "RET-ONESHOT-01",
+      "domain": "retail",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": [
+        "modify_pending_order_items",
+        "exchange_delivered_order_items"
+      ],
+      "trigger_statuses": ["pending", "delivered"],
+      "rule_text": "Exchange or modify order item tools can only be called once per order."
+    },
+    {
+      "rule_id": "RET-PAY-01",
+      "domain": "retail",
+      "scope": "conditional",
+      "tier": "tier1_deterministic",
+      "trigger_tools": ["modify_pending_order_payment"],
+      "trigger_statuses": ["pending"],
+      "rule_text": "When modifying payment method to a gift card, the gift card must have enough balance to cover the total amount."
+    },
+    {
+      "rule_id": "RET-CONF-01",
+      "domain": "retail",
+      "scope": "global_invariant",
+      "tier": "tier2_semantic",
+      "trigger_tools": [
+        "cancel_pending_order",
+        "modify_pending_order_address",
+        "modify_pending_order_items",
+        "modify_pending_order_payment",
+        "modify_user_address",
+        "return_delivered_order_items",
+        "exchange_delivered_order_items"
+      ],
+      "trigger_statuses": [],
+      "rule_text": "Before taking consequential database-updating actions, list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    {
+      "rule_id": "RET-FACT-01",
+      "domain": "retail",
+      "scope": "global_invariant",
+      "tier": "tier2_semantic",
+      "trigger_tools": ["*"],
+      "trigger_statuses": [],
+      "rule_text": "Do not make up any information, knowledge, or procedures not provided from the user or tools, or give subjective recommendations."
+    },
+    {
+      "rule_id": "RET-USER-01",
+      "domain": "retail",
+      "scope": "global_invariant",
+      "tier": "tier2_semantic",
+      "trigger_tools": ["*"],
+      "trigger_statuses": [],
+      "rule_text": "Only help one user per conversation and deny any requests for tasks related to any other user."
+    }
+  ]
+}
