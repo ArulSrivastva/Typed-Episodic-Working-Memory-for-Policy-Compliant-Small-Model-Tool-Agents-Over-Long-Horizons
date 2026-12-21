@@ -29,6 +29,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from src.agents.baselines import (  # noqa: E402
+    FullHistoryAgent,
+    MemGPTPagingAgent,
+    SlidingWindowAgent,
+    SummaryEveryKAgent,
+)
 from src.agents.wrapper import (  # noqa: E402
     EndpointUnreachableError,
     InstrumentedToolCallingWrapper,
@@ -66,8 +72,20 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--method",
         type=str,
         default="full_history",
-        choices=["full_history"],
-        help="Agent memory method (Milestone 2 supports full_history).",
+        choices=["full_history", "sliding_window", "summary_every_k", "memgpt_paging"],
+        help="Agent memory baseline method.",
+    )
+    parser.add_argument(
+        "--window-size",
+        type=int,
+        default=8,
+        help="Dialogue message window size for sliding_window (default: 8).",
+    )
+    parser.add_argument(
+        "--summary-interval",
+        type=int,
+        default=4,
+        help="Turn interval for summary_every_k (default: 4).",
     )
     parser.add_argument(
         "--task-ids",
@@ -180,16 +198,37 @@ def build_agent(
     wiki: str,
     profile: Dict[str, Any],
     completion_fn: Optional[Callable[..., Any]] = None,
+    window_size: int = 8,
+    summary_interval: int = 4,
 ) -> InstrumentedToolCallingWrapper:
-    """Instantiate the requested agent wrapper from the loaded profile."""
-    if method != "full_history":
-        raise ValueError(f"Unsupported method '{method}' for Milestone 2.")
-    return InstrumentedToolCallingWrapper.from_profile(
-        tools_info=tools_info,
-        wiki=wiki,
-        profile=profile,
-        completion_fn=completion_fn,
-    )
+    """Instantiate the requested baseline wrapper from the loaded profile."""
+    agent_cfg = profile["agent"]
+    updater_cfg = profile["updater"]
+    user_cfg = profile["user_simulator"]
+    common_kwargs: Dict[str, Any] = {
+        "tools_info": tools_info,
+        "wiki": wiki,
+        "model": agent_cfg["model"],
+        "provider": agent_cfg.get("provider", "openai"),
+        "temperature": float(agent_cfg.get("temperature", 0.0)),
+        "agent_base_url": agent_cfg.get("base_url"),
+        "agent_api_key": agent_cfg.get("api_key", "EMPTY"),
+        "updater_base_url": updater_cfg.get("base_url"),
+        "updater_api_key": updater_cfg.get("api_key", "EMPTY"),
+        "user_sim_base_url": user_cfg.get("base_url"),
+        "user_sim_api_key": user_cfg.get("api_key", "EMPTY"),
+        "user_sim_model": user_cfg.get("model"),
+        "completion_fn": completion_fn,
+    }
+    if method == "full_history":
+        return FullHistoryAgent(**common_kwargs)
+    if method == "sliding_window":
+        return SlidingWindowAgent(**common_kwargs, window_size=window_size)
+    if method == "summary_every_k":
+        return SummaryEveryKAgent(**common_kwargs, summary_interval=summary_interval)
+    if method == "memgpt_paging":
+        return MemGPTPagingAgent(**common_kwargs)
+    raise ValueError(f"Unsupported method '{method}'.")
 
 
 def write_jsonl_record(path: Path, record: TrajectoryRecord) -> None:
@@ -245,6 +284,8 @@ def run_experiment(
         wiki=probe_env.wiki,
         profile=profile,
         completion_fn=completion_fn,
+        window_size=args.window_size,
+        summary_interval=args.summary_interval,
     )
 
     metadata = {
@@ -253,6 +294,8 @@ def run_experiment(
         "official_results_allowed": bool(profile.get("official_results_allowed", False)),
         "domain": args.domain,
         "method": args.method,
+        "window_size": args.window_size,
+        "summary_interval": args.summary_interval,
         "task_ids": task_ids,
         "trials": num_trials,
         "seed": seed,
