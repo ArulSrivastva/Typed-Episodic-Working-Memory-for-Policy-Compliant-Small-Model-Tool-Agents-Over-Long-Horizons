@@ -88,3 +88,37 @@ profiles:
       split: "test"
       num_trials: 1
       seeds: [42]
+
+  api_smoke_test:
+    description: "Lightweight serverless OpenAI-compatible API smoke-test profile (no local vLLM needed)."
+    official_results_allowed: false
+    agent:
+      model: "Qwen/Qwen2.5-7B-Instruct"
+      provider: "openai"
+      base_url_env: "TEWM_AGENT_BASE_URL"
+      base_url: "https://api.example.com/v1"
+      api_key_env: "TEWM_AGENT_API_KEY"
+      api_key_default: "EMPTY"
+      temperature: 0.0
+    updater:
+      model: "Qwen/Qwen2.5-7B-Instruct"
+      provider: "openai"
+      base_url_env: "TEWM_AGENT_BASE_URL"
+      base_url: "https://api.example.com/v1"
+      api_key_env: "TEWM_AGENT_API_KEY"
+      api_key_default: "EMPTY"
+      temperature: 0.0
+    user_simulator:
+      model: "Qwen/Qwen2.5-14B-Instruct"
+      provider: "openai"
+      base_url_env: "TEWM_USER_BASE_URL"
+      base_url: "https://api.example.com/v1"
+      api_key_env: "TEWM_USER_API_KEY"
+      api_key_default: "EMPTY"
+      temperature: 0.0
+    benchmark:
+      name: "sierra-research/tau-bench"
+      domains: ["retail", "airline"]
+      split: "test"
+      num_trials: 1
+      seeds: [42]
